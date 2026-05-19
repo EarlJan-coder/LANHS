@@ -20,9 +20,17 @@ const requestSchema = z.object({
   specialInstructions: z.string().max(1000).optional(),
 });
 
+function getClientIp(headerPayload: Headers): string {
+    return (
+        headerPayload.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+       headerPayload.get("x-real-ip") ||
+        "127.0.0.1"
+    );
+}
+
 export async function submitRequest(formData: any) {
   const headerPayload = await headers();
-  const ip = headerPayload.get("x-forwarded-for") ?? "127.0.0.1";
+    const ip = getClientIp(headerPayload);
   
   const { success } = await requestFormLimiter.limit(ip);
   if (!success) {
@@ -53,7 +61,7 @@ export async function submitRequest(formData: any) {
 
 export async function getRequestByTrackingCode(trackingCode: string) {
   const headerPayload = await headers();
-  const ip = headerPayload.get("x-forwarded-for") ?? "127.0.0.1";
+  const ip = getClientIp(headerPayload);
 
   const { success } = await trackingLookupLimiter.limit(ip);
   if (!success) {
