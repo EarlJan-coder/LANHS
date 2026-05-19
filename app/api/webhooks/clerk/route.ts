@@ -3,14 +3,11 @@ import { headers } from 'next/headers'
 import { WebhookEvent } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { profiles } from '@/db/schema'
+import { env } from '@/lib/env'
 
 export async function POST(req: Request) {
-  // You can find this in the Clerk Dashboard -> Webhooks -> choose the endpoint
-  const WEBHOOK_SECRET = process.env.CLERK_WEBHOOK_SECRET
-
-  if (!WEBHOOK_SECRET) {
-    throw new Error('Please add CLERK_WEBHOOK_SECRET from Clerk Dashboard to .env or .env.local')
-  }
+  // Use validated environment variable
+  const WEBHOOK_SECRET = env.CLERK_WEBHOOK_SECRET
 
   // Get the headers
   const headerPayload = await headers()
@@ -56,7 +53,7 @@ export async function POST(req: Request) {
     const { first_name, last_name, email_addresses } = evt.data
     const email = email_addresses[0]?.email_address || ""
     const fullName = `${first_name || ""} ${last_name || ""}`.trim()
-    
+
     // Auto-generate a dummy student ID if not provided since it's required
     // Typically this would be asked during onboarding, but we will mock it
     const studentId = `STU-${Math.floor(10000 + Math.random() * 90000)}`

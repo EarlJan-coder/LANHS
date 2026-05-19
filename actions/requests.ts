@@ -6,16 +6,39 @@ import { eq, desc } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { sendNewRequestNotification, sendApprovalEmail, sendDeclineEmail } from "@/lib/email"
 import { currentUser } from "@clerk/nextjs/server"
+import { z } from "zod";
+import { sanitize } from "@/lib/sanitize";
+import { requestFormLimiter, trackingLookupLimiter, adminActionLimiter } from "@/lib/ratelimit";
+import { headers } from "next/headers";
+
+const requestSchema = z.object({
+  studentName: z.string().min(1).max(100),
+  studentId: z.string().min(1).max(20),
+  studentEmail: z.string().email(),
+  documentType: z.enum(["Transcript of Records", "Diploma", "Certification", "Honorable Dismissal"]),
+  purpose: z.string().min(1).max(500),
+  specialInstructions: z.string().max(1000).optional(),
+});
 
 export async function submitRequest(formData: any) {
+  const headerPayload = await headers();
+  const ip = headerPayload.get("x-forwarded-for") ?? "127.0.0.1";
+  
+  const { success } = await requestFormLimiter.limit(ip);
+  if (!success) {
+    return { success: false, error: "Rate limit exceeded. Please try again later." };
+  }
+
   try {
+    const validated = requestSchema.parse(formData);
+    
     const inserted = await db.insert(requests).values({
-      studentName: formData.studentName,
-      studentId: formData.studentId,
-      studentEmail: formData.studentEmail,
-      documentType: formData.documentType,
-      purpose: formData.purpose,
-      specialInstructions: formData.specialInstructions,
+      studentName: sanitize(validated.studentName),
+      studentId: sanitize(validated.studentId),
+      studentEmail: validated.studentEmail,
+      documentType: validated.documentType,
+      purpose: sanitize(validated.purpose),
+      specialInstructions: validated.specialInstructions ? sanitize(validated.specialInstructions) : null,
     }).returning();
 
     const requestDetails = inserted[0];
@@ -24,13 +47,22 @@ export async function submitRequest(formData: any) {
     return { success: true, trackingCode: requestDetails.trackingCode };
   } catch (error) {
     console.error("Error submitting request:", error);
-    return { success: false, error: "Failed to submit request" };
+    return { success: false, error: "Something went wrong" };
   }
 }
 
 export async function getRequestByTrackingCode(trackingCode: string) {
+  const headerPayload = await headers();
+  const ip = headerPayload.get("x-forwarded-for") ?? "127.0.0.1";
+
+  const { success } = await trackingLookupLimiter.limit(ip);
+  if (!success) {
+    return null;
+  }
+
   try {
-    const result = await db.select().from(requests).where(eq(requests.trackingCode, trackingCode));
+    const validatedTrackingCode = z.string().uuid().parse(trackingCode);
+    const result = await db.select().from(requests).where(eq(requests.trackingCode, validatedTrackingCode));
     if (result.length === 0) return null;
     return result[0];
   } catch (error) {
@@ -42,13 +74,22 @@ export async function getRequestByTrackingCode(trackingCode: string) {
 export async function updateRequestStatus(id: string, status: "approved" | "declined", adminNote?: string) {
   const userAuth = await currentUser();
   if (userAuth?.publicMetadata?.role !== "admin") {
-    throw new Error("Unauthorized");
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const { success: limitSuccess } = await adminActionLimiter.limit(userAuth.id);
+  if (!limitSuccess) {
+    return { success: false, error: "Rate limit exceeded." };
   }
 
   try {
+    const validatedId = z.string().uuid().parse(id);
+    const validatedStatus = z.enum(["approved", "declined"]).parse(status);
+    const validatedNote = adminNote ? sanitize(z.string().max(500).parse(adminNote)) : null;
+
     const updated = await db.update(requests)
-      .set({ status, adminNote, updatedAt: new Date() })
-      .where(eq(requests.id, id))
+      .set({ status: validatedStatus, adminNote: validatedNote, updatedAt: new Date() })
+      .where(eq(requests.id, validatedId))
       .returning();
       
     if (updated.length > 0) {
@@ -65,6 +106,6 @@ export async function updateRequestStatus(id: string, status: "approved" | "decl
     return { success: true };
   } catch (error) {
     console.error("Error updating status:", error);
-    return { success: false, error: "Failed to update status" };
+    return { success: false, error: "Something went wrong" };
   }
 }

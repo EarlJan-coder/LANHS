@@ -39,14 +39,6 @@ export function Navbar() {
             <div className="h-8 w-8 rounded-full bg-gray-200 animate-pulse" />
           ) : isSignedIn ? (
             <div className="flex items-center gap-4">
-              {isAdmin && (
-                <Link href="/admin">
-                  <Button variant="outline" size="sm" className="hidden md:flex gap-2">
-                    <LayoutDashboard className="h-4 w-4" />
-                    Admin Dashboard
-                  </Button>
-                </Link>
-              )}
               {!isAdmin && (
                 <Link href="/profile">
                   <Button variant="ghost" size="sm" className="gap-2">
