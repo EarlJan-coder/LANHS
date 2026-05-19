@@ -1,8 +1,9 @@
 import { Resend } from "resend";
+import { env } from "./env";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = new Resend(env.RESEND_API_KEY);
 
-const registrarEmail = process.env.REGISTRAR_EMAIL || "registrar@example.com";
+const registrarEmail = env.REGISTRAR_EMAIL;
 const fromEmail = "Luis Aguado National High School DRMS <onboarding@resend.dev>"; // Use onboarding email for dev
 
 export async function sendNewRequestNotification(requestDetails: any) {

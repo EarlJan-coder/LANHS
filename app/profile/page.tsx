@@ -59,7 +59,7 @@ export default async function ProfilePage() {
               </div>
               {user?.publicMetadata?.role === "admin" && (
                 <div className="pt-4 border-t border-border mt-4">
-                  <Badge variant="primary" className="bg-primary text-white">Administrator</Badge>
+                  <Badge variant="default" className="bg-primary text-white">Administrator</Badge>
                 </div>
               )}
             </CardContent>
