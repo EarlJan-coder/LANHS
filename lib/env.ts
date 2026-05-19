@@ -14,7 +14,8 @@ const envSchema = z.object({
 const envParse = envSchema.safeParse(process.env);
 
 if (!envParse.success) {
-  console.error("❌ Invalid environment variables:", envParse.error.format());
+  const missingKeys = envParse.error.errors.map((err) => err.path.join(".")).join(", ");
+  console.error("❌ Invalid or missing environment variables:", missingKeys);
   throw new Error("Invalid environment variables");
 }
 
